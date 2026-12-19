@@ -490,6 +490,9 @@ ul { list-style: none; }
   .card { margin-bottom: 14vw; }
   .services__grid { grid-template-columns: 1fr; }
   .service { min-height: 260px; }
+  .section-head { flex-wrap: wrap; position: relative; }
+  .big-title { font-size: 15vw; }
+  .section-head__count { position: absolute; right: var(--pad); top: -1.6em; font-size: 20px; }
   .about__meta, .contact__cols { grid-template-columns: 1fr; }
   .contact__script { position: static; margin-top: 12px; }
   .contact { border-radius: 28px 28px 0 0; }
