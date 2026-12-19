@@ -450,6 +450,7 @@ ul { list-style: none; }
   border: 1.5px solid var(--ink);
   background: var(--ink);
 }
+.viewer__images img { height: auto; background-size: cover; background-position: center; }
 .viewer__images img.is-portrait { max-width: 900px; }
 .viewer__ph { display: grid; place-content: center; text-align: center; color: var(--cream); padding: 40px; aspect-ratio: 16 / 10; font-size: 15px; }
 .viewer__next {
@@ -487,6 +488,7 @@ ul { list-style: none; }
   .s1 { right: 4%; top: 46%; } .s2 { left: 4%; top: 44%; } .s3 { left: 62%; top: 38%; } .s4 { right: 8%; bottom: 10%; } .s5 { display: none; }
   .work__grid { display: flex; flex-direction: column; gap: 0; }
   .work__col { display: contents; }
+  .work__grid { align-items: stretch; }  /* cards fill the screen width */
   .card { margin-bottom: 14vw; }
   .services__grid { grid-template-columns: 1fr; }
   .service { min-height: 260px; }

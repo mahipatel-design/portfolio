@@ -42,11 +42,14 @@
     card.setAttribute("role", "button");
     card.setAttribute("aria-label", `Open project: ${p.title}`);
     card.style.order = i;
+    // Loaded straight away (not lazily) so the intro can wait for them;
+    // phones pick the 700px file, larger screens the 1200px one.
+    const imgTag = img
+      ? `<img src="${esc(img.pages[0].thumb)}" srcset="${esc(img.small)} 700w, ${esc(img.pages[0].thumb)} 1200w" sizes="(max-width: 700px) 92vw, 46vw" width="${img.w}" height="${img.h}" alt="${esc(p.title)}, ${esc(p.type)}" decoding="async">`
+      : "";
     card.innerHTML = `
       <div class="card__media${img ? "" : " is-missing"}" style="--bg:${esc(p.color)};aspect-ratio:${ratio}">
-        <div class="card__zoom">
-          ${img ? `<img src="${esc(img.thumb)}" alt="${esc(p.title)}, ${esc(p.type)}" loading="lazy" decoding="async">` : ""}
-        </div>
+        <div class="card__zoom">${imgTag}</div>
         <div class="card__ph"><span>${esc(p.title)}</span><small>image coming soon</small></div>
       </div>
       <div class="card__info">
@@ -132,9 +135,11 @@
     $(".viewer__tags").innerHTML = p.tags.map((t) => `<li>${esc(t)}</li>`).join("");
     $(".viewer__summary").textContent = p.summary;
     const wrap = $(".viewer__images");
-    if (img && img.full.length) {
-      wrap.innerHTML = img.full
-        .map((src, n) => `<img src="${esc(src)}" alt="${esc(p.title)}, page ${n + 1}" class="${img.w < img.h ? "is-portrait" : ""}" decoding="async"${n > 1 ? ' loading="lazy"' : ""}>`)
+    if (img && img.pages.length) {
+      // width/height reserve the space so nothing jumps; the 1200px preview (usually
+      // already downloaded) shows underneath until the full-size image is ready.
+      wrap.innerHTML = img.pages
+        .map((pg, n) => `<img src="${esc(pg.src)}" width="${pg.w}" height="${pg.h}" style="background-image:url('${esc(pg.thumb)}')" alt="${esc(p.title)}, page ${n + 1}" class="${pg.w < pg.h ? "is-portrait" : ""}" decoding="async">`)
         .join("");
     } else {
       wrap.innerHTML = `<div class="viewer__ph">Images for this project haven't been added yet.<br>Run tools/build_images.py to generate them.</div>`;
@@ -213,6 +218,23 @@
     else closeProject(false);
   });
 
+  /* ---------- download full-size images quietly in the background ---------- */
+  // Runs after the intro, one image at a time, so opening a project is instant.
+  // Skipped when the visitor has "data saver" turned on.
+  function preloadFullImages() {
+    if (navigator.connection && navigator.connection.saveData) return;
+    const urls = PROJECTS.flatMap((p) => (IMAGES[p.slug] ? IMAGES[p.slug].pages : []).flatMap((pg) => [pg.thumb, pg.src]));
+    let i = 0;
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 50));
+    const next = () => {
+      if (i >= urls.length) return;
+      const im = new Image();
+      im.onload = im.onerror = () => { i++; idle(next); };
+      im.src = urls[i];
+    };
+    idle(next);
+  }
+
   /* ---------- no animation library? show everything and stop ---------- */
   const loader = $(".loader");
   const openFromHash = () => {
@@ -226,6 +248,7 @@
     fitAll();
     window.addEventListener("resize", fitAll);
     openFromHash();
+    window.addEventListener("load", preloadFullImages);
     return;
   }
 
@@ -277,23 +300,48 @@
   gsap.set(".nav", { autoAlpha: 0 });
   gsap.set(".hero__top > *, .hero__bottom", { y: 24, autoAlpha: 0 });
 
-  const intro = gsap.timeline();
+  const MAX_WAIT = 9000; // never hold visitors on the loader longer than this
+  const intro = gsap.timeline({ paused: firstVisit });
   const unlock = () => {
     if (!loader.isConnected) return;
     document.body.classList.remove("is-loading");
     loader.remove();
     ScrollTrigger.refresh();
     openFromHash();
+    preloadFullImages();
   };
-  setTimeout(unlock, 6000); // safety net: never leave the page locked
+  setTimeout(unlock, MAX_WAIT + 5000); // safety net: never leave the page locked
 
   if (firstVisit) {
+    // The counter follows the real download of the project card images,
+    // so the work section is ready by the time the page appears.
     const count = $(".loader__count");
-    const c = { v: 0 };
+    const cardImgs = $$(".card img");
+    let loaded = 0;
+    const isDone = (im) => im.complete && im.naturalWidth > 0;
+    cardImgs.forEach((im) => {
+      const finish = () => {
+        const decoded = im.decode ? im.decode().catch(() => {}) : Promise.resolve();
+        decoded.then(() => loaded++);
+      };
+      if (isDone(im)) finish();
+      else { im.addEventListener("load", finish, { once: true }); im.addEventListener("error", () => loaded++, { once: true }); }
+    });
+    const start = performance.now();
+    let shown = 0;
+    gsap.from(".loader__word span", { yPercent: 110, duration: 1, ease: "expo.out" });
+    const tick = () => {
+      const elapsed = performance.now() - start;
+      const real = cardImgs.length && elapsed < MAX_WAIT ? (loaded / cardImgs.length) * 100 : 100;
+      const target = Math.min(real, (elapsed / 1200) * 100); // at least ~1.2s so the intro still reads
+      shown += (target - shown) * 0.12;
+      if (target - shown < 0.6) shown = target;
+      count.textContent = Math.round(shown);
+      if (shown >= 100) { gsap.ticker.remove(tick); intro.play(); }
+    };
+    gsap.ticker.add(tick);
     intro
-      .from(".loader__word span", { yPercent: 110, duration: 1, ease: "expo.out" })
-      .to(c, { v: 100, duration: 1.6, ease: "power2.inOut", onUpdate: () => (count.textContent = Math.round(c.v)) }, 0)
-      .to(".loader__word span", { yPercent: -110, duration: 0.7, ease: "expo.in" }, ">-0.1")
+      .to(".loader__word span", { yPercent: -110, duration: 0.7, ease: "expo.in" })
       .to(loader, { clipPath: "inset(0% 0% 100% 0%)", duration: 1, ease: "expo.inOut" }, ">-0.2");
   } else {
     intro.to(loader, { autoAlpha: 0, duration: 0.4 });

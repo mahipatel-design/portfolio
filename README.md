@@ -32,15 +32,14 @@ Open **http://localhost:8080** in your browser. Press `Ctrl+C` in the terminal t
 
 ## Step 2: Convert your PDFs into web images
 
-Your PDFs are up to 46 MB each, far too heavy for a website. The script turns every page into an optimised JPG (about 200–600 KB).
+Your PDFs are up to 46 MB each, far too heavy for a website. The script turns every page into small WebP images (a modern web format): a full-size version, a 1200px preview and a 700px phone version, about 100–300 KB each.
 
 ```bash
 .venv/bin/python tools/build_images.py
 ```
 This is already done for your 10 designs. Run it again whenever you change or add a design.
-(`.venv` holds the PDF library, PyMuPDF. It stays on your computer and isn't uploaded.
-If you ever lose it, recreate it with `python3 -m venv .venv && .venv/bin/pip install pymupdf`,
-or install `poppler-utils`; the script uses either one.)
+(`.venv` holds the image libraries, PyMuPDF and Pillow. It stays on your computer and isn't uploaded.
+If you ever lose it, recreate it with `python3 -m venv .venv && .venv/bin/pip install pymupdf pillow`.)
 
 ## Step 3: Make it yours
 
