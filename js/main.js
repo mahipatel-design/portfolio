@@ -14,7 +14,6 @@
   /* ---------- small things ---------- */
   const year = new Date().getFullYear();
   $$("[data-year]").forEach((el) => (el.textContent = year));
-  $$("[data-next-year]").forEach((el) => (el.textContent = year + 1));
 
   /* ---------- fit text to its container width ---------- */
   function fit(el) {
@@ -114,6 +113,9 @@
     });
   });
 
+  // Re-checks what's under the mouse. Replaced by the real version when the custom cursor is active.
+  let refreshCursor = () => {};
+
   /* ---------- project viewer ---------- */
   const viewer = $(".viewer");
   const vScroll = $(".viewer__scroll");
@@ -127,8 +129,6 @@
     $(".viewer__index").textContent = `${String(i + 1).padStart(2, "0")} / ${String(PROJECTS.length).padStart(2, "0")}`;
     $(".viewer__cat").textContent = `(${p.category})`;
     $(".viewer__title").textContent = p.title;
-    $(".viewer__client").textContent = p.client;
-    $(".viewer__type").textContent = p.type;
     $(".viewer__tags").innerHTML = p.tags.map((t) => `<li>${esc(t)}</li>`).join("");
     $(".viewer__summary").textContent = p.summary;
     const wrap = $(".viewer__images");
@@ -154,9 +154,10 @@
     if (lenis) lenis.stop();
     if (push) history.pushState({ slug }, "", "#/" + slug);
     $(".viewer__close").focus({ preventScroll: true });
+    refreshCursor();
     if (hasGsap && !reduce) {
-      gsap.fromTo(viewer, { clipPath: "inset(100% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.9, ease: "expo.inOut" });
-      gsap.from(".viewer__title, .viewer__meta, .viewer__summary, .viewer__images > *", {
+      gsap.fromTo(viewer, { clipPath: "inset(100% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.9, ease: "expo.inOut", onComplete: refreshCursor });
+      gsap.from(".viewer__title, .viewer__tags, .viewer__summary, .viewer__images > *", {
         y: 60, autoAlpha: 0, duration: 1, ease: "expo.out", stagger: 0.07, delay: 0.45
       });
     }
@@ -168,11 +169,13 @@
       viewer.classList.remove("is-open");
       viewer.setAttribute("aria-hidden", "true");
       if (hasGsap) gsap.set(viewer, { clearProps: "clipPath" });
+      refreshCursor();
     };
     document.body.classList.remove("viewer-open");
     if (lenis) lenis.start();
     if (push) history.pushState(null, "", location.pathname + location.search);
     if (lastFocus) lastFocus.focus({ preventScroll: true });
+    refreshCursor();
     if (hasGsap && !reduce) gsap.to(viewer, { clipPath: "inset(0% 0% 100% 0%)", duration: 0.8, ease: "expo.inOut", onComplete: done });
     else done();
   }
@@ -194,7 +197,7 @@
         autoAlpha: 0, duration: 0.3, onComplete: () => {
           fillViewer(next);
           gsap.to(".viewer__scroll", { autoAlpha: 1, duration: 0.4 });
-          gsap.from(".viewer__title, .viewer__meta, .viewer__summary, .viewer__images > *", { y: 50, autoAlpha: 0, duration: 0.9, ease: "expo.out", stagger: 0.06 });
+          gsap.from(".viewer__title, .viewer__tags, .viewer__summary, .viewer__images > *", { y: 50, autoAlpha: 0, duration: 0.9, ease: "expo.out", stagger: 0.06 });
         }
       });
     } else fillViewer(next);
@@ -316,13 +319,20 @@
     const label = $(".cursor__label");
     const cx = gsap.quickTo(cursor, "x", { duration: 0.35, ease: "power3" });
     const cy = gsap.quickTo(cursor, "y", { duration: 0.35, ease: "power3" });
-    window.addEventListener("mousemove", (e) => { cx(e.clientX); cy(e.clientY); });
-    document.addEventListener("mouseover", (e) => {
-      const t = e.target.closest("[data-cursor]");
+    let mx = -1, my = -1;
+    const setCursorFor = (el) => {
+      const t = el && el.closest("[data-cursor]");
       cursor.classList.toggle("is-view", !!t);
       if (t) label.textContent = t.dataset.cursor;
-      cursor.classList.toggle("is-hidden", !t && !!e.target.closest("a, button"));
-    });
+      cursor.classList.toggle("is-hidden", !t && !!(el && el.closest("a, button")));
+    };
+    window.addEventListener("mousemove", (e) => { mx = e.clientX; my = e.clientY; cx(mx); cy(my); });
+    document.addEventListener("mouseover", (e) => setCursorFor(e.target));
+    // Scrolling moves the page under a still mouse without firing mouseover,
+    // so look up what's under the pointer again whenever anything scrolls.
+    refreshCursor = () => { if (mx >= 0) setCursorFor(document.elementFromPoint(mx, my)); };
+    window.addEventListener("scroll", refreshCursor, { passive: true });
+    vScroll.addEventListener("scroll", refreshCursor, { passive: true });
     document.addEventListener("mouseleave", () => cursor.classList.add("is-hidden"));
     document.addEventListener("mouseenter", () => cursor.classList.remove("is-hidden"));
 
